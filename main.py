@@ -154,10 +154,19 @@ def format_size(size_bytes):
 
 # ---------------- BK-TREE INDEXED DUPLICATE GROUPING ----------------
 
-def group_duplicates(items, threshold=6):
+def group_duplicates(items, threshold=0):
     """
     Groups duplicates using Multi-Index Hash Bucketing.
     Time Complexity: O(N log N) grouping instead of O(N^2) sequential search.
+    
+    threshold:
+    0	    Nur exakt gleicher pHash (praktisch identische Bilder)
+    1-2	    Sehr kleine Unterschiede (z. B. minimale Kompression oder Metadatenänderungen)
+    3-5	    Konservative Erkennung ähnlicher Bilder, wenige Fehlertreffer
+    6-8	    Guter Standard für die meisten Fotos; erkennt auch leichte Skalierung, Zuschnitt oder Farbänderungen
+    9-12	Aggressiver; mehr ähnliche Motive werden gruppiert, aber auch mehr False Positives
+    >12	    Meist zu hoch; häufig werden unterschiedliche Bilder fälschlich zusammengefasst
+    
     """
     hash_to_files = defaultdict(list)
     for path, md5, phash, w, h in items:

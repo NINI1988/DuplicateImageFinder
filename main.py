@@ -1,4 +1,6 @@
-from nicegui import ui, app
+import hashlib
+
+from nicegui import ui, app, context
 from PIL import Image
 import imagehash
 import asyncio
@@ -305,7 +307,7 @@ def cancel_scan():
     state["cancel"] = True
 
 
-async def scan(progress_bar, status_lbl):
+async def scan(progress_bar, status_lbl, current_slot):
     state["cancel"] = False
     state["selected_files"].clear()
     state["preview_file"] = None
@@ -313,7 +315,8 @@ async def scan(progress_bar, status_lbl):
     
     if not state["folders"]:
         status_lbl.text = "No folders selected"
-        ui.notify("Please add at least one folder to scan", type="warning")
+        with current_slot:
+            ui.notify("Please add at least one folder to scan", type="warning")
         return
 
     status_lbl.text = "Searching folders for image files..."
@@ -336,7 +339,8 @@ async def scan(progress_bar, status_lbl):
     if total == 0:
         status_lbl.text = "No supported images (.jpg, .jpeg, .png, .webp) found."
         progress_bar.value = 0
-        ui.notify("No images found in the selected folders", type="warning")
+        with current_slot:
+            ui.notify("No images found in the selected folders", type="warning")
         return
 
     status_lbl.text = f"Scanning {total} files..."
@@ -349,7 +353,8 @@ async def scan(progress_bar, status_lbl):
             if state["cancel"]:
                 status_lbl.text = "Scan cancelled."
                 progress_bar.value = 0
-                ui.notify("Scan cancelled by user", type="info")
+                with current_slot:
+                    ui.notify("Scan cancelled by user", type="info")
                 return
 
             res = fut.result()
@@ -368,9 +373,9 @@ async def scan(progress_bar, status_lbl):
     state["groups"] = await loop.run_in_executor(None, lambda: group_duplicates(results))
 
     status_lbl.text = f"Scan completed. Found {len(state['groups'])} duplicate groups."
-    ui.notify(f"Scan complete: Found {len(state['groups'])} duplicate groups!", type="positive")
-    
-    render()
+    with current_slot:
+        ui.notify(f"Scan complete: Found {len(state['groups'])} duplicate groups!", type="positive")
+        render()
 
 
 def keep_largest():
@@ -952,7 +957,7 @@ ui.add_head_html('''
 ''')
 
 # Root layout spans exactly 100vh with no scrollbar on the body, flex layout distributes space.
-with ui.column().classes('w-full h-screen p-4 gap-4 overflow-hidden'):
+with ui.column().classes('w-full h-full p-0 gap-4'):
     # Header Card
     with ui.card().classes('w-full bg-slate-800/80 border border-slate-700/50 p-4 rounded-2xl shadow-xl gap-3'):
         with ui.row().classes('w-full justify-between items-center'):
@@ -970,7 +975,7 @@ with ui.column().classes('w-full h-screen p-4 gap-4 overflow-hidden'):
                 ui.button("Clear Folders", icon="clear_all", on_click=clear_folders).classes(
                     'bg-slate-700 hover:bg-slate-600 text-white rounded-xl'
                 )
-                ui.button("Scan Folders", icon="play_arrow", color="indigo", on_click=lambda: asyncio.create_task(scan(progress, status))).classes(
+                ui.button("Scan Folders", icon="play_arrow", color="indigo", on_click=lambda: asyncio.create_task(scan(progress, status, context.slot))).classes(
                     'rounded-xl shadow-md'
                 )
                 ui.button("Cancel Scan", icon="cancel", color="red", on_click=cancel_scan).classes(
@@ -1034,13 +1039,16 @@ with ui.column().classes('w-full h-screen p-4 gap-4 overflow-hidden'):
                 delete_btn = ui.button("Delete Selected", icon="delete", color="red", on_click=delete_selected).classes('rounded-xl shadow-md')
 
     # Main Split layout - occupies all remaining screen height, scrolls columns independently
-    with ui.row().classes('w-full flex-1 no-wrap items-stretch gap-6 overflow-hidden'):
+    with ui.row().classes('w-full items-start justify-between'):
         # Left Panel (Duplicates Groups accordion)
-        with ui.column().classes('w-[70%] h-full bg-slate-900/20 border border-slate-800 rounded-2xl p-4 overflow-y-auto'):
+        with ui.column().classes('grow-[2] basis-0 h-full bg-slate-900/20 border border-slate-800 rounded-2xl p-4 overflow-y-auto'):
             groups_container = ui.column().classes('w-full gap-4')
             
         # Right Panel (File detail preview)
-        with ui.card().classes('w-[30%] h-full bg-slate-800/80 border border-slate-700/50 rounded-2xl shadow-xl p-4 overflow-hidden'):
+        with ui.card().classes(
+            'sticky top-6 grow w-0 '
+            'h-full max-h-[calc(100vh-120px)] '
+            'bg-slate-800/80 border border-slate-700/50 rounded-2xl shadow-xl p-4 overflow-hidden'):
             preview_container = ui.column().classes('w-full h-full overflow-y-auto')
 
 # Initial population
